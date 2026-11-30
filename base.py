@@ -1,9 +1,8 @@
 import pandas as pd
 import sys
 
-data = pd.read_csv(sys.argv[1])
 
-
+# General implementation
 def calculate_state(init_reg, seq):
     operations = seq[2:-2].split("],[")
     reg = init_reg.copy()
@@ -26,7 +25,7 @@ def calculate_state(init_reg, seq):
 
 
 def one_op(old_reg, op):
-    # op = '[""_"",n,m,l]'
+    # op structure is '[""_"",n,m,l]'
     reg = old_reg.copy()
     idx = [int(s) for s in op[7:-1].split(",")]
     match op[3]:
@@ -51,8 +50,53 @@ def str_to_list(problema):
     return lista
 
 
-def update_pow_library(pow_library, priority_queue, pow_to_allocate, needed_pows):
-    return
+def to_base_b(n, b):
+    if n == 0:
+        return '0'
+    nums = []
+    while n:
+        n, r = divmod(n, b)
+        nums.append(str(r))
+    return ''.join(reversed(nums))
+
+
+def balanced_ternary(n):
+    pure_3 = to_base_b(n, 3)
+    inv_3 = ''.join(reversed(pure_3))
+    balanced_3 = ""
+    llevada = 0
+    for i in range(len(inv_3)):
+        if llevada == 0:
+            if inv_3[i] == '2':
+                balanced_3 = 'T' + balanced_3
+                llevada = 1
+            else:
+                balanced_3 = inv_3[i] + balanced_3
+        else:
+            match inv_3[i]:
+                case '2':
+                    balanced_3 = '0' + balanced_3
+                case '1':
+                    balanced_3 = 'T' + balanced_3
+                case '0':
+                    balanced_3 = '1' + balanced_3
+                    llevada = 0
+    if llevada == 1:
+        balanced_3 = '1' + balanced_3
+    return balanced_3
+
+
+# Solver implementation
+def update_pow_library(power_library, priority_q, pow_to_allocate):
+    idx = priority_q.pop(0)
+    priority_q.append(idx)
+    # REMOVE OLD POWER FIRST
+    for i in power_library:
+        if power_library[i] == idx:
+            print("eliminamos", i, "de", power_library[i])
+            del power_library[i]
+            break
+    power_library[pow_to_allocate] = idx
 
 
 def first_n_non_present(lista, n):
@@ -64,85 +108,110 @@ def first_n_non_present(lista, n):
     return result
 
 
-def create_pow(reg, seq, power_library, pow_to_allocate, idx):
-    print(f"buscando {pow_to_allocate}")
-    # if base == 2:
-    if True:
+def create_pow(reg, seq, power_library, pow_to_allocate, priority_q, base):
+    # print(f"buscando {pow_to_allocate}")
+    idx = priority_q[0]
+    if base == 2:
         if (pow_to_allocate-1) in power_library:
+            # print("adding", pow_to_allocate-1, "twice")
             registro = power_library[pow_to_allocate-1]
+            update_pow_library(power_library, priority_q, pow_to_allocate)
             return f"[\"\"+\"\",{registro},{registro},{idx}]"
     for i in range(1, 1+pow_to_allocate//2):
         pow = pow_to_allocate - i
+        # print(f"try {pow} {i}")
         if pow in power_library and i in power_library:
-            print("multiplying ", pow, i)
+            # print("multiplying ", pow, i)
+            # Refrescamos las potencias que usamos
+            priority_q.remove(power_library[pow])
+            priority_q.append(power_library[pow])
+            priority_q.remove(power_library[i])
+            priority_q.append(power_library[i])
+            update_pow_library(power_library, priority_q, pow_to_allocate)
             return f"[\"\"*\"\",{power_library[pow]},{power_library[i]},{idx}]"
 
     print("no lo tenemos")
+    # Empieza la recursividad
 
 
 def binary_solver(reg, objetivos, limit):
+    init_reg = reg.copy()
     reg_n = len(reg)
     bin_objetivos = [bin(obj)[2:] for obj in objetivos]
-    seq = "[[\"\"/\"\",0,0,0]"
+    seq = "[[\"\"/\"\",0,0,0],[\"\"+\"\",0,0,1]"
     reg[0] = 1
-    # next_objective = 0
-    power_library = {}
-    power_library[0] = 0  # power_library[n] = m => 2^n in register m
+    reg[1] = 2
+    power_library = {}  # power_library[n] = m => 2^n in register m
+    # we keep 1 and 2 in fixed registers because they are useful
+    power_library[0] = 0
+    power_library[1] = 1
+    priority_q = [i for i in range(2, reg_n - 1)]
 
     # Take objective and see what we need to compute
     for obj_n, obj in enumerate(bin_objetivos):
+        print(objetivos[obj_n], "->", obj)
         if obj_n != 0:
             restart_op = f"[\"\"-\"\",{reg_n - 1},{reg_n - 1},{reg_n - 1}]"
             seq = seq + "," + restart_op
             reg = one_op(reg, restart_op)
 
-        print()
-        print(objetivos[obj_n], "->", obj)
         pow_to_allocate = []  # a power we have to create
-        idx_allocated = []  # an index we are already using for a power we need
+        idx_allocated = 0  # an index we are already using for a power we need
         for pow, i in enumerate(obj[::-1]):
             if i != "0":
                 if pow not in power_library.keys():
                     # we have to put the power in a register
                     pow_to_allocate.append(pow)
                 else:
-                    idx_allocated.append(power_library[pow])
-                    adding_op = f"[\"\"+\"\",{len(reg) -
-                                              1},{idx_allocated[-1]},{len(reg) - 1}]"
+                    idx_allocated = power_library[pow]
+                    # if not a hardcoded power we refresh it
+                    if idx_allocated in priority_q:
+                        priority_q.remove(idx_allocated)
+                        priority_q.append(idx_allocated)
+                    adding_op = f"[\"\"+\"\",{idx_allocated},{reg_n - 1},{reg_n - 1}]"
                     seq = seq + "," + adding_op
                     reg = one_op(reg, adding_op)
-
-        freeable = first_n_non_present(idx_allocated, len(pow_to_allocate))
-        print("En uso: ", idx_allocated)
-        print("hay que encontrar 2^: ", pow_to_allocate)
-        print("freeable: ", freeable)
+        # print("En uso: ", idx_allocated)
+        # print("hay que encontrar 2^: ", pow_to_allocate)
         for i in range(len(pow_to_allocate)):
             op = create_pow(reg, seq, power_library,
-                            pow_to_allocate[i], freeable[i])
-            power_library[pow_to_allocate[i]] = freeable[i]
+                            pow_to_allocate[i], priority_q, 2)
 
-            adding_op = f"[\"\"+\"\",{len(reg) -
-                                      1},{freeable[i]},{len(reg) - 1}]"
+            adding_op = f"[\"\"+\"\",{power_library[pow_to_allocate[i]]
+                                      },{reg_n - 1},{reg_n - 1}]"
             seq = seq + "," + op + "," + adding_op
             reg = one_op(reg, op)
             reg = one_op(reg, adding_op)
+
             # print("sequence: ", seq)
             # print("registers: ", reg)
+            # print("queue: ", priority_q)
             # print("power_library: ", power_library)
 
-        print(reg)
-
+    final_registers = calculate_state(init_reg, seq + "]")
+    for i in range(reg_n):
+        if reg[i] != final_registers[i]:
+            raise Exception("Incoherence in registers")
     return seq+"]"
 
 
+def eval_seq(seq):
+    return seq.count(']') - 1
+
+
+data = pd.read_csv(sys.argv[1])
+
 for ex in range(data.shape[0]):
     n_registers = data["registers"][ex]
-    n_registers = 30
+    # n_registers = 20
     start = str_to_list(data["starting_values"][ex])
     init_reg = start + [0 for _ in range(n_registers-len(start))]
     objetivos = str_to_list(data["targets"][ex])
     limit = data["value_limit"][ex]
+    print(init_reg)
     seq = binary_solver(init_reg, objetivos, limit)
-    # print(seq, init_reg)
+
+    # print(seq)
+    print("operations:", eval_seq(seq))
 # seq = "[[\"\"/\"\",0,0,1],[\"\"-\"\",0,1,2],[\"\"+\"\",0,2,3]]"
 # reg = calculate_state(init_reg, seq)
