@@ -24,9 +24,8 @@ def calculate_state(init_reg, seq):
     return reg
 
 
-def one_op(old_reg, op):
+def one_op(reg, op):
     # op structure is '[""_"",n,m,l]'
-    reg = old_reg.copy()
     idx = [int(s) for s in op[7:-1].split(",")]
     match op[3]:
         case '+':
@@ -41,7 +40,6 @@ def one_op(old_reg, op):
             if val1 % val2 != 0:
                 raise Exception("non exact div")
             reg[idx[2]] = int(val1/val2)
-    return reg
 
 
 def str_to_list(problema):
@@ -93,7 +91,7 @@ def update_pow_library(power_library, priority_q, pow_to_allocate):
     # REMOVE OLD POWER FIRST
     for i in power_library:
         if power_library[i] == idx:
-            print("eliminamos", i, "de", power_library[i])
+            # print("eliminamos", i, "de", power_library[i])
             del power_library[i]
             break
     power_library[pow_to_allocate] = idx
@@ -108,52 +106,81 @@ def first_n_non_present(lista, n):
     return result
 
 
-def create_pow(reg, seq, power_library, pow_to_allocate, priority_q, base):
+def create_pow(reg, power_library, pow_to_allocate, priority_q, base):
     # print(f"buscando {pow_to_allocate}")
-    idx = priority_q[0]
     if base == 2:
         if (pow_to_allocate-1) in power_library:
-            # print("adding", pow_to_allocate-1, "twice")
+            # print(f"adding 2^{pow_to_allocate-1} twice")
             registro = power_library[pow_to_allocate-1]
             update_pow_library(power_library, priority_q, pow_to_allocate)
-            return f"[\"\"+\"\",{registro},{registro},{idx}]"
+            idx = priority_q[-1]
+            op = f"[\"\"+\"\",{registro},{registro},{idx}]"
+            one_op(reg, op)
+            return op
     for i in range(1, 1+pow_to_allocate//2):
         pow = pow_to_allocate - i
         # print(f"try {pow} {i}")
         if pow in power_library and i in power_library:
-            # print("multiplying ", pow, i)
+            # print(f"multiplying 2^{pow} and 2^{i}")
             # Refrescamos las potencias que usamos
             priority_q.remove(power_library[pow])
             priority_q.append(power_library[pow])
             priority_q.remove(power_library[i])
             priority_q.append(power_library[i])
             update_pow_library(power_library, priority_q, pow_to_allocate)
-            return f"[\"\"*\"\",{power_library[pow]},{power_library[i]},{idx}]"
+            idx = priority_q[-1]
+            op = f"[\"\"*\"\",{power_library[pow]},{power_library[i]},{idx}]"
+            one_op(reg, op)
+            return op
 
-    print("no lo tenemos")
     # Empieza la recursividad
+    prep_op = create_pow(reg, power_library,
+                         pow_to_allocate//2, priority_q, base)
+    if pow_to_allocate % 2 == 0:
+        # go to 2^(n//2) and square to 2^n
+        half_power = power_library[pow_to_allocate//2]
+        update_pow_library(power_library, priority_q, pow_to_allocate)
+        idx = priority_q[-1]
+        op = f"[\"\"*\"\",{half_power},{half_power},{idx}]"
+        one_op(reg, op)
+
+    else:
+        half_power = power_library[pow_to_allocate//2]
+        # go to 2^((n-1)//2) and square to 2^(n-1)
+        update_pow_library(power_library, priority_q, pow_to_allocate-1)
+        idx1 = priority_q[-1]
+        op1 = f"[\"\"*\"\",{half_power},{half_power},{idx1}]"
+        one_op(reg, op1)
+
+        # double 2^(n-1)
+        update_pow_library(power_library, priority_q, pow_to_allocate)
+        idx2 = priority_q[-1]
+        op2 = f"[\"\"+\"\",{idx1},{idx1},{idx2}]"
+        one_op(reg, op2)
+
+        op = op1 + ',' + op2
+    return prep_op + ',' + op
 
 
 def binary_solver(reg, objetivos, limit):
     init_reg = reg.copy()
     reg_n = len(reg)
     bin_objetivos = [bin(obj)[2:] for obj in objetivos]
-    seq = "[[\"\"/\"\",0,0,0],[\"\"+\"\",0,0,1]"
+    seq = "[[\"\"/\"\",0,0,0]"
     reg[0] = 1
-    reg[1] = 2
     power_library = {}  # power_library[n] = m => 2^n in register m
-    # we keep 1 and 2 in fixed registers because they are useful
+    # we keep 1 fixed register because it is useful
     power_library[0] = 0
-    power_library[1] = 1
-    priority_q = [i for i in range(2, reg_n - 1)]
+    priority_q = [i for i in range(1, reg_n - 1)]
 
     # Take objective and see what we need to compute
     for obj_n, obj in enumerate(bin_objetivos):
-        print(objetivos[obj_n], "->", obj)
+        print(objetivos[obj_n], end=', ')
+        # print(objetivos[obj_n], "->", obj)
         if obj_n != 0:
             restart_op = f"[\"\"-\"\",{reg_n - 1},{reg_n - 1},{reg_n - 1}]"
             seq = seq + "," + restart_op
-            reg = one_op(reg, restart_op)
+            one_op(reg, restart_op)
 
         pow_to_allocate = []  # a power we have to create
         idx_allocated = 0  # an index we are already using for a power we need
@@ -170,18 +197,17 @@ def binary_solver(reg, objetivos, limit):
                         priority_q.append(idx_allocated)
                     adding_op = f"[\"\"+\"\",{idx_allocated},{reg_n - 1},{reg_n - 1}]"
                     seq = seq + "," + adding_op
-                    reg = one_op(reg, adding_op)
+                    one_op(reg, adding_op)
         # print("En uso: ", idx_allocated)
         # print("hay que encontrar 2^: ", pow_to_allocate)
         for i in range(len(pow_to_allocate)):
-            op = create_pow(reg, seq, power_library,
+            op = create_pow(reg, power_library,
                             pow_to_allocate[i], priority_q, 2)
 
             adding_op = f"[\"\"+\"\",{power_library[pow_to_allocate[i]]
                                       },{reg_n - 1},{reg_n - 1}]"
             seq = seq + "," + op + "," + adding_op
-            reg = one_op(reg, op)
-            reg = one_op(reg, adding_op)
+            one_op(reg, adding_op)
 
             # print("sequence: ", seq)
             # print("registers: ", reg)
@@ -203,7 +229,7 @@ data = pd.read_csv(sys.argv[1])
 
 for ex in range(data.shape[0]):
     n_registers = data["registers"][ex]
-    # n_registers = 20
+    # n_registers = 30
     start = str_to_list(data["starting_values"][ex])
     init_reg = start + [0 for _ in range(n_registers-len(start))]
     objetivos = str_to_list(data["targets"][ex])
@@ -211,7 +237,8 @@ for ex in range(data.shape[0]):
     print(init_reg)
     seq = binary_solver(init_reg, objetivos, limit)
 
-    # print(seq)
+    print("\n")
+    print(calculate_state(init_reg, seq))
     print("operations:", eval_seq(seq))
 # seq = "[[\"\"/\"\",0,0,1],[\"\"-\"\",0,1,2],[\"\"+\"\",0,2,3]]"
 # reg = calculate_state(init_reg, seq)
