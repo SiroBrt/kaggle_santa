@@ -41,6 +41,8 @@ def one_op(reg, op):
             if val1 % val2 != 0:
                 raise Exception("non exact div")
             reg[idx[2]] = int(val1/val2)
+    if reg[idx[2]] < 0:
+        raise Exception("Numero negativo")
 
 
 def str_to_list(problema):
@@ -139,32 +141,42 @@ def create_pow(reg, power_library, pow_to_allocate, priority_q, base):
     # Empieza la recursividad
     # print(f"necesitamos {base}^{pow_to_allocate}")
     # print(power_library)
-    prep_op = create_pow(reg, power_library,
-                         pow_to_allocate//2, priority_q, base)
+    op = ""
+    half_power = pow_to_allocate//2
+    # print(reg)
+    if half_power not in power_library:
+        op = create_pow(reg, power_library,
+                        pow_to_allocate//2, priority_q, base) + ','
+    # print(reg)
+    half_power_idx = power_library[half_power]
+
     if pow_to_allocate % 2 == 0:
         # go to 2^(n//2) and square to 2^n
-        half_power = power_library[pow_to_allocate//2]
         update_pow_library(power_library, priority_q, pow_to_allocate)
-        idx = priority_q[-1]
-        op = f"[\"*\",{half_power},{half_power},{idx}]"
-        one_op(reg, op)
+        idx = power_library[pow_to_allocate]
+        op1 = f"[\"*\",{half_power_idx},{half_power_idx},{idx}]"
+        one_op(reg, op1)
+        op = op + op1
 
     else:
-        half_power = power_library[pow_to_allocate//2]
         # go to 2^((n-1)//2) and square to 2^(n-1)
         update_pow_library(power_library, priority_q, pow_to_allocate-1)
-        idx1 = priority_q[-1]
-        op1 = f"[\"*\",{half_power},{half_power},{idx1}]"
+        idx1 = power_library[pow_to_allocate - 1]
+        op1 = f"[\"*\",{half_power_idx},{half_power_idx},{idx1}]"
         one_op(reg, op1)
 
         # double 2^(n-1)
         update_pow_library(power_library, priority_q, pow_to_allocate)
-        idx2 = priority_q[-1]
-        op2 = f"[\"+\",{idx1},{idx1},{idx2}]"
+        idx2 = power_library[pow_to_allocate]
+        if base == 2:
+            op2 = f"[\"+\",{idx1},{idx1},{idx2}]"
+        elif base == 3:
+            op2 = f"[\"*\",{idx1},{power_library[1]},{idx2}]"
+
         one_op(reg, op2)
 
-        op = op1 + ',' + op2
-    return prep_op + ',' + op
+        op = op + op1 + ',' + op2
+    return op
 
 
 def binary_solver(reg, objetivos, limit):
@@ -296,7 +308,6 @@ def ternary_solver(reg, objetivos, limit):
                     # print("registers: ", reg)
 
         # print("En uso: ", idx_allocated)
-        # print(reg)
         # print("\nhay que encontrar 3^: ", pow_to_allocate)
         if pow_to_allocate:
             careful = 0
@@ -332,8 +343,8 @@ def ternary_solver(reg, objetivos, limit):
                         seq = seq + "," + subs_op
                         one_op(reg, subs_op)
 
-                # print("sequence: ", seq)
                 # print("registers: ", reg)
+                # print("sequences: ", seq)
                 # print("queue: ", priority_q)
                 # print("power_library: ", power_library)
             # last power
@@ -341,31 +352,64 @@ def ternary_solver(reg, objetivos, limit):
                 # otl = pow(3, pow_to_allocate[-1])
                 if (pow_to_allocate[-1] - 1) not in power_library:
                     op = create_pow(reg, power_library,
-                                    pow_to_allocate[i], priority_q, 3)
+                                    pow_to_allocate[-1] - 1, priority_q, 3)
                     seq = seq + "," + op
                 last_reg = power_library[pow_to_allocate[-1] - 1]
-                # op_redundante = f"[\"-\",{reg_n - 1},{},{reg_n - 1}]"
-                # print(reg[last_reg])
+                last_op = seq[seq.rfind("["):]
+                op_redundante = f"[\"-\",{last_reg},{reg_n - 1},{reg_n - 1}]"
+                if last_op[3:] == op_redundante[3:]:
+                    # print("ahorrando")
+                    seq = seq[:-len(last_op)-1]
+                    # print(seq)
+                    reg = calculate_state(init_reg, seq+']')
+                    # print("rebobinamos:", reg)
 
-                # print(seq)
-                # print(reg)
-                if reg[-1] > reg[last_reg]:
-                    op1 = f"[\"-\",{reg_n - 1},{last_reg},{reg_n - 1}]"
-                    op2 = f"[\"-\",{last_reg},{reg_n - 1},{reg_n - 1}]"
-                    op3 = f"[\"+\",{last_reg},{reg_n - 1},{reg_n - 1}]"
-                    one_op(reg, op1)
-                    one_op(reg, op2)
-                    one_op(reg, op3)
-                    seq = seq + ',' + op1 + ',' + op2 + ',' + op3
+                    # volvemos al estado de antes porque podemos evitar dos
+                    # operaciones pero no se como prever esto
+                    pos = len(obj) - last_reg
+                    if pos < len(obj):
+                        while (obj[pos] == '0'):
+                            if pos == len(obj) - 1:
+                                break
+                            pos += 1
+
+                    if obj[pos] == 'T':
+                        inverted = True
+                    elif obj[pos] == '1':
+                        inverted = False
+
+                    if inverted:
+                        op1 = f"[\"-\",{last_reg},{reg_n - 1},{reg_n - 1}]"
+                        op2 = f"[\"+\",{last_reg},{reg_n - 1},{reg_n - 1}]"
+                        seq = seq + ',' + op1 + ',' + op2
+                        one_op(reg, op1)
+                        one_op(reg, op2)
+                    else:
+                        op1 = f"[\"+\",{last_reg},{reg_n - 1},{reg_n - 1}]"
+                        seq = seq + ',' + op1 + ',' + op1
+                        one_op(reg, op1)
+                        one_op(reg, op1)
+
                 else:
-                    op1 = f"[\"-\",{last_reg},{reg_n - 1},{reg_n - 1}]"
-                    op2 = f"[\"+\",{last_reg},{reg_n - 1},{reg_n - 1}]"
-                    one_op(reg, op1)
-                    one_op(reg, op2)
-                    one_op(reg, op2)
-                    seq = seq + ',' + op1 + ',' + op2 + ',' + op2
-
-        print(f"llegamos. reg[-1] = {reg[-1]}\n")
+                    # print(reg)
+                    if reg[-1] > reg[last_reg]:
+                        op1 = f"[\"-\",{reg_n - 1},{last_reg},{reg_n - 1}]"
+                        op2 = f"[\"-\",{last_reg},{reg_n - 1},{reg_n - 1}]"
+                        op3 = f"[\"+\",{last_reg},{reg_n - 1},{reg_n - 1}]"
+                        one_op(reg, op1)
+                        one_op(reg, op2)
+                        one_op(reg, op3)
+                        seq = seq + ',' + op1 + ',' + op2 + ',' + op3
+                    else:
+                        op1 = f"[\"-\",{last_reg},{reg_n - 1},{reg_n - 1}]"
+                        op2 = f"[\"+\",{last_reg},{reg_n - 1},{reg_n - 1}]"
+                        one_op(reg, op1)
+                        one_op(reg, op2)
+                        one_op(reg, op2)
+                        seq = seq + ',' + op1 + ',' + op2 + ',' + op2
+        if reg[-1] != objetivos[obj_n]:
+            print("ojo")
+        # print(f"llegamos. reg[-1] = {reg[-1]}\n")
 
     final_registers = calculate_state(init_reg, seq + "]")
     for i in range(reg_n):
@@ -397,21 +441,16 @@ for ex in range(data.shape[0]):
     init_reg = start + [0 for _ in range(n_registers-len(start))]
     seq3 = ternary_solver(init_reg, objetivos, limit)
     len3 = eval_seq(seq3)
-    # try:  # a veces se va de tamaño
-    #     seq3 = ternary_solver(init_reg, objetivos, limit)
-    #     len3 = eval_seq(seq3)
-    #     print(len3)
-    # except:
-    #     print("fallo")
-    #     len3 = len2+1
 
     # and save to csv
     if len2 > len3:
         total += len3
         new_line = [data["id"][ex], seq3]
+        # print(seq3)
     else:
         total += len2
         new_line = [data["id"][ex], seq2]
+        # print(seq2)
     solution.append(new_line)
 
 with open('solution.csv', 'w', newline='') as csvfile:
