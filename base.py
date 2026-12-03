@@ -8,8 +8,8 @@ def calculate_state(init_reg, seq):
     operations = seq[2:-2].split("],[")
     reg = init_reg.copy()
     for op in operations:
-        idx = [int(s) for s in op[6:].split(",")]
-        match op[2]:
+        idx = [int(s) for s in op[4:].split(",")]
+        match op[1]:
             case '+':
                 reg[idx[2]] = int(reg[idx[0]] + reg[idx[1]])
             case '-':
@@ -26,9 +26,9 @@ def calculate_state(init_reg, seq):
 
 
 def one_op(reg, op):
-    # op structure is '[""_"",n,m,l]'
-    idx = [int(s) for s in op[7:-1].split(",")]
-    match op[3]:
+    # op structure is '[\"_\",n,m,l]'
+    idx = [int(s) for s in op[5:-1].split(",")]
+    match op[2]:
         case '+':
             reg[idx[2]] = int(reg[idx[0]] + reg[idx[1]])
         case '-':
@@ -84,9 +84,8 @@ def balanced_ternary(n):
         balanced_3 = '1' + balanced_3
     return balanced_3
 
+
 # Solver implementation
-
-
 def update_pow_library(power_library, priority_q, pow_to_allocate):
     idx = priority_q.pop(0)
     priority_q.append(idx)
@@ -116,24 +115,24 @@ def create_pow(reg, power_library, pow_to_allocate, priority_q, base):
             registro = power_library[pow_to_allocate-1]
             update_pow_library(power_library, priority_q, pow_to_allocate)
             idx = priority_q[-1]
-            op = f"[\"\"+\"\",{registro},{registro},{idx}]"
+            op = f"[\"+\",{registro},{registro},{idx}]"
             one_op(reg, op)
             return op
     for i in range(1+pow_to_allocate//2):
-        pow = pow_to_allocate - i
-        # print(f"try {pow} {i}")
-        if pow in power_library and i in power_library:
+        potencia = pow_to_allocate - i
+        # print(f"try {potencia} {i}")
+        if potencia in power_library and i in power_library:
             # print(f"multiplying 2^{pow} and 2^{i}")
             # Refrescamos las potencias que usamos
-            if power_library[pow] in priority_q:
-                priority_q.remove(power_library[pow])
-                priority_q.append(power_library[pow])
+            if power_library[potencia] in priority_q:
+                priority_q.remove(power_library[potencia])
+                priority_q.append(power_library[potencia])
             if power_library[i] in priority_q:
                 priority_q.remove(power_library[i])
                 priority_q.append(power_library[i])
             update_pow_library(power_library, priority_q, pow_to_allocate)
             idx = priority_q[-1]
-            op = f"[\"\"*\"\",{power_library[pow]},{power_library[i]},{idx}]"
+            op = f"[\"*\",{power_library[potencia]},{power_library[i]},{idx}]"
             one_op(reg, op)
             return op
 
@@ -147,7 +146,7 @@ def create_pow(reg, power_library, pow_to_allocate, priority_q, base):
         half_power = power_library[pow_to_allocate//2]
         update_pow_library(power_library, priority_q, pow_to_allocate)
         idx = priority_q[-1]
-        op = f"[\"\"*\"\",{half_power},{half_power},{idx}]"
+        op = f"[\"*\",{half_power},{half_power},{idx}]"
         one_op(reg, op)
 
     else:
@@ -155,13 +154,13 @@ def create_pow(reg, power_library, pow_to_allocate, priority_q, base):
         # go to 2^((n-1)//2) and square to 2^(n-1)
         update_pow_library(power_library, priority_q, pow_to_allocate-1)
         idx1 = priority_q[-1]
-        op1 = f"[\"\"*\"\",{half_power},{half_power},{idx1}]"
+        op1 = f"[\"*\",{half_power},{half_power},{idx1}]"
         one_op(reg, op1)
 
         # double 2^(n-1)
         update_pow_library(power_library, priority_q, pow_to_allocate)
         idx2 = priority_q[-1]
-        op2 = f"[\"\"+\"\",{idx1},{idx1},{idx2}]"
+        op2 = f"[\"+\",{idx1},{idx1},{idx2}]"
         one_op(reg, op2)
 
         op = op1 + ',' + op2
@@ -172,7 +171,7 @@ def binary_solver(reg, objetivos, limit):
     init_reg = reg.copy()
     reg_n = len(reg)
     bin_objetivos = [bin(obj)[2:] for obj in objetivos]
-    seq = "[[\"\"/\"\",0,0,0]"
+    seq = "[[\"/\",0,0,0]"
     reg[0] = 1
     power_library = {}  # power_library[n] = m => 2^n in register m
     # we keep 1 fixed register because it is useful
@@ -183,24 +182,24 @@ def binary_solver(reg, objetivos, limit):
     for obj_n, obj in enumerate(bin_objetivos):
         # print(objetivos[obj_n], "->", obj)
         if obj_n != 0:
-            restart_op = f"[\"\"-\"\",{reg_n - 1},{reg_n - 1},{reg_n - 1}]"
+            restart_op = f"[\"-\",{reg_n - 1},{reg_n - 1},{reg_n - 1}]"
             seq = seq + "," + restart_op
             one_op(reg, restart_op)
 
         pow_to_allocate = []  # a power we have to create
         idx_allocated = 0  # an index we are already using for a power we need
-        for pow, v in enumerate(obj[::-1]):
+        for potencia, v in enumerate(obj[::-1]):
             if v != "0":  # if we use that power we look for it
-                if pow not in power_library.keys():
+                if potencia not in power_library.keys():
                     # we have to put the power in a register
-                    pow_to_allocate.append(pow)
+                    pow_to_allocate.append(potencia)
                 else:
-                    idx_allocated = power_library[pow]
+                    idx_allocated = power_library[potencia]
                     # if not a hardcoded power we refresh it
                     if idx_allocated in priority_q:
                         priority_q.remove(idx_allocated)
                         priority_q.append(idx_allocated)
-                    adding_op = f"[\"\"+\"\",{idx_allocated},{reg_n - 1},{reg_n - 1}]"
+                    adding_op = f"[\"+\",{idx_allocated},{reg_n - 1},{reg_n - 1}]"
                     seq = seq + "," + adding_op
                     one_op(reg, adding_op)
         # print("En uso: ", idx_allocated)
@@ -209,17 +208,20 @@ def binary_solver(reg, objetivos, limit):
             op = create_pow(reg, power_library,
                             pow_to_allocate[i], priority_q, 2)
 
-            adding_op = f"[\"\"+\"\",{power_library[pow_to_allocate[i]]
-                                      },{reg_n - 1},{reg_n - 1}]"
+            adding_op = f"[\"+\",{power_library[pow_to_allocate[i]]
+                                  },{reg_n - 1},{reg_n - 1}]"
             seq = seq + "," + op + "," + adding_op
             one_op(reg, adding_op)
 
-            # print("sequence: ", seq)
+            # print("sequence: ", op, "and", adding_op)
             # print("registers: ", reg)
             # print("queue: ", priority_q)
             # print("power_library: ", power_library)
 
     final_registers = calculate_state(init_reg, seq + "]")
+    # print(reg)
+    # print(final_registers)
+
     for i in range(reg_n):
         if reg[i] != final_registers[i]:
             raise Exception("Incoherence in registers")
@@ -230,7 +232,7 @@ def ternary_solver(reg, objetivos, limit):
     init_reg = reg.copy()
     reg_n = len(reg)
     tri_objetivos = [balanced_ternary(obj) for obj in objetivos]
-    seq = "[[\"\"/\"\",0,0,0],[\"\"+\"\",0,0,1],[\"\"+\"\",1,0,1]"
+    seq = "[[\"/\",0,0,0],[\"+\",0,0,1],[\"+\",1,0,1]"
     reg[0] = 1
     reg[1] = 3
     power_library = {}  # power_library[n] = m => 3^n in register m
@@ -240,62 +242,130 @@ def ternary_solver(reg, objetivos, limit):
     priority_q = [i for i in range(1, reg_n - 1)]
     # print(reg)
     # Take objective and see what we need to compute
-    for obj_n, obj in enumerate(tri_objetivos):
-        inv_obj = ''.join(reversed(obj))
-        # print(objetivos[obj_n], end=', ')
-        # print(objetivos[obj_n], "->", obj)
+    for obj_n, new_obj in enumerate(tri_objetivos):
         if obj_n != 0:
-            restart_op = f"[\"\"-\"\",{reg_n - 1},{reg_n - 1},{reg_n - 1}]"
+            restart_op = f"[\"-\",{reg_n - 1},{reg_n - 1},{reg_n - 1}]"
             seq = seq + "," + restart_op
             one_op(reg, restart_op)
+            obj = new_obj
+        else:
+            obj = new_obj
+
+        inv_obj = ''.join(reversed(obj))
+        print(objetivos[obj_n], "->", obj)
 
         pow_to_allocate = []  # a power we have to create
         idx_allocated = 0  # an index we are already using for a power we need
-        for pow, v in enumerate(obj[::-1]):
+        inverted = False
+        highest_pow = -1
+        for potencia, v in enumerate(obj[::-1]):
             if v != "0":
-                if pow not in power_library.keys():
+                if potencia not in power_library.keys():
                     # we have to put the power in a register
-                    pow_to_allocate.append(pow)
+                    pow_to_allocate.append(potencia)
                 else:
-                    idx_allocated = power_library[pow]
+                    # print(f"digit: {v}, power: {potencia}")
+                    idx_allocated = power_library[potencia]
+                    highest_pow = potencia
                     # if not a hardcoded power we refresh it
                     if idx_allocated in priority_q:
                         priority_q.remove(idx_allocated)
                         priority_q.append(idx_allocated)
-                    if v == "1":
-                        adding_op = f"[\"\"+\"\",{idx_allocated},{
-                            reg_n - 1},{reg_n - 1}]"
-                        seq = seq + "," + adding_op
-                        one_op(reg, adding_op)
+                    if not inverted:
+                        if v == "1":
+                            adding_op = f"[\"+\",{idx_allocated},{
+                                reg_n - 1},{reg_n - 1}]"
+                            seq = seq + "," + adding_op
+                            one_op(reg, adding_op)
+                        else:
+                            sub_op = f"[\"-\",{idx_allocated},{reg_n - 1},{reg_n - 1}]"
+                            seq = seq + "," + sub_op
+                            one_op(reg, sub_op)
+                            inverted = True
                     else:
-                        sub_op = f"[\"\"-\"\",{reg_n -
-                                               1},{idx_allocated},{reg_n - 1}]"
-                        seq = seq + "," + sub_op
-                        one_op(reg, sub_op)
+                        if v == "1":
+                            adding_op = f"[\"-\",{idx_allocated},{
+                                reg_n - 1},{reg_n - 1}]"
+                            seq = seq + "," + adding_op
+                            one_op(reg, adding_op)
+                            inverted = False
+                        else:
+                            sub_op = f"[\"+\",{idx_allocated},{reg_n - 1},{reg_n - 1}]"
+                            seq = seq + "," + sub_op
+                            one_op(reg, sub_op)
+                    # print("registers: ", reg)
 
         # print("En uso: ", idx_allocated)
         # print(reg)
-        # print("hay que encontrar 3^: ", pow_to_allocate)
-        for i in range(len(pow_to_allocate)):
-            op = create_pow(reg, power_library,
-                            pow_to_allocate[i], priority_q, 3)
-            if reg[priority_q[-1]] > limit:
-                raise Exception("ternary won't fit")
-            if inv_obj[pow_to_allocate[i]] == '1':
-                adding_op = f"[\"\"+\"\",{power_library[pow_to_allocate[i]]},{
-                    reg_n - 1},{reg_n - 1}]"
-                seq = seq + "," + op + "," + adding_op
-                one_op(reg, adding_op)
-            elif inv_obj[pow_to_allocate[i]] == 'T':
-                subs_op = f"[\"\"-\"\",{reg_n -
-                                        1},{power_library[pow_to_allocate[i]]},{reg_n - 1}]"
-                seq = seq + "," + op + "," + subs_op
-                one_op(reg, subs_op)
+        # print("\nhay que encontrar 3^: ", pow_to_allocate)
+        if pow_to_allocate:
+            careful = 0
+            if pow(3, pow_to_allocate[-1]) <= limit:
+                # podemos alocar la potencia mas grande sin pasar del limite
+                careful = 0
+            else:
+                # hay que ponerse creativo
+                careful = 1
 
-            # print("sequence: ", seq)
-            # print("registers: ", reg)
-            # print("queue: ", priority_q)
-            # print("power_library: ", power_library)
+            for i in range(len(pow_to_allocate)-careful):
+                op = create_pow(reg, power_library,
+                                pow_to_allocate[i], priority_q, 3)
+                seq = seq + "," + op
+                # print(f"digit: {inv_obj[pow_to_allocate[i]]}")
+                if (inverted and inv_obj[pow_to_allocate[i]] == 'T') | (not inverted and inv_obj[pow_to_allocate[i]] == '1'):
+                    adding_op = f"[\"+\",{power_library[pow_to_allocate[i]]},{
+                        reg_n - 1},{reg_n - 1}]"
+                    seq = seq + "," + adding_op
+                    one_op(reg, adding_op)
+                    highest_pow = max(highest_pow, pow_to_allocate[i])
+                else:
+                    if pow_to_allocate[i] > highest_pow:
+                        subs_op = f"[\"-\",{power_library[pow_to_allocate[i]]
+                                            },{reg_n - 1},{reg_n - 1}]"
+                        seq = seq + "," + subs_op
+                        one_op(reg, subs_op)
+                        highest_pow = pow_to_allocate[i]
+                        inverted = not inverted
+                    else:
+                        subs_op = f"[\"-\",{reg_n - 1},{
+                            power_library[pow_to_allocate[i]]},{reg_n - 1}]"
+                        seq = seq + "," + subs_op
+                        one_op(reg, subs_op)
+
+                # print("sequence: ", seq)
+                # print("registers: ", reg)
+                # print("queue: ", priority_q)
+                # print("power_library: ", power_library)
+            # last power
+            if careful:
+                # otl = pow(3, pow_to_allocate[-1])
+                if (pow_to_allocate[-1] - 1) not in power_library:
+                    op = create_pow(reg, power_library,
+                                    pow_to_allocate[i], priority_q, 3)
+                    seq = seq + "," + op
+                last_reg = power_library[pow_to_allocate[-1] - 1]
+                # op_redundante = f"[\"-\",{reg_n - 1},{},{reg_n - 1}]"
+                # print(reg[last_reg])
+
+                # print(seq)
+                # print(reg)
+                if reg[-1] > reg[last_reg]:
+                    op1 = f"[\"-\",{reg_n - 1},{last_reg},{reg_n - 1}]"
+                    op2 = f"[\"-\",{last_reg},{reg_n - 1},{reg_n - 1}]"
+                    op3 = f"[\"+\",{last_reg},{reg_n - 1},{reg_n - 1}]"
+                    one_op(reg, op1)
+                    one_op(reg, op2)
+                    one_op(reg, op3)
+                    seq = seq + ',' + op1 + ',' + op2 + ',' + op3
+                else:
+                    op1 = f"[\"-\",{last_reg},{reg_n - 1},{reg_n - 1}]"
+                    op2 = f"[\"+\",{last_reg},{reg_n - 1},{reg_n - 1}]"
+                    one_op(reg, op1)
+                    one_op(reg, op2)
+                    one_op(reg, op2)
+                    seq = seq + ',' + op1 + ',' + op2 + ',' + op2
+
+        print(f"llegamos. reg[-1] = {reg[-1]}\n")
 
     final_registers = calculate_state(init_reg, seq + "]")
     for i in range(reg_n):
@@ -321,18 +391,19 @@ for ex in range(data.shape[0]):
     init_reg = start + [0 for _ in range(n_registers-len(start))]
     seq2 = binary_solver(init_reg, objetivos, limit)
     len2 = eval_seq(seq2)
+    # print(len2)
 
     # print("\nTERNARY")
     init_reg = start + [0 for _ in range(n_registers-len(start))]
-    fear = True
-    if fear:
-        try:  # a veces se va de tamaño
-            seq3 = ternary_solver(init_reg, objetivos, limit)
-            len3 = eval_seq(seq3)
-        except:
-            len3 = len2+1
-    else:
-        seq3 = ternary_solver(init_reg, objetivos, limit)
+    seq3 = ternary_solver(init_reg, objetivos, limit)
+    len3 = eval_seq(seq3)
+    # try:  # a veces se va de tamaño
+    #     seq3 = ternary_solver(init_reg, objetivos, limit)
+    #     len3 = eval_seq(seq3)
+    #     print(len3)
+    # except:
+    #     print("fallo")
+    #     len3 = len2+1
 
     # and save to csv
     if len2 > len3:
@@ -344,6 +415,6 @@ for ex in range(data.shape[0]):
     solution.append(new_line)
 
 with open('solution.csv', 'w', newline='') as csvfile:
-    writer = csv.writer(csvfile)
+    writer = csv.writer(csvfile, lineterminator="\n")
     writer.writerows(solution)
 print("total operations:", total)
