@@ -264,7 +264,7 @@ def ternary_solver(reg, objetivos, limit):
             obj = new_obj
 
         inv_obj = ''.join(reversed(obj))
-        print(objetivos[obj_n], "->", obj)
+        # print(objetivos[obj_n], "->", obj)
 
         pow_to_allocate = []  # a power we have to create
         idx_allocated = 0  # an index we are already using for a power we need
@@ -310,7 +310,6 @@ def ternary_solver(reg, objetivos, limit):
         # print("En uso: ", idx_allocated)
         # print("\nhay que encontrar 3^: ", pow_to_allocate)
         if pow_to_allocate:
-            careful = 0
             if pow(3, pow_to_allocate[-1]) <= limit:
                 # podemos alocar la potencia mas grande sin pasar del limite
                 careful = 0
@@ -349,6 +348,7 @@ def ternary_solver(reg, objetivos, limit):
                 # print("power_library: ", power_library)
             # last power
             if careful:
+                # print("cosas")
                 # otl = pow(3, pow_to_allocate[-1])
                 if (pow_to_allocate[-1] - 1) not in power_library:
                     op = create_pow(reg, power_library,
@@ -357,21 +357,24 @@ def ternary_solver(reg, objetivos, limit):
                 last_reg = power_library[pow_to_allocate[-1] - 1]
                 last_op = seq[seq.rfind("["):]
                 op_redundante = f"[\"-\",{last_reg},{reg_n - 1},{reg_n - 1}]"
-                if last_op[3:] == op_redundante[3:]:
-                    # print("ahorrando")
+                if last_op[3:] == op_redundante[3:] and False:
+                    print("ahorrando")
                     seq = seq[:-len(last_op)-1]
                     # print(seq)
+                    print("pre-rebobinar:", reg)
                     reg = calculate_state(init_reg, seq+']')
-                    # print("rebobinamos:", reg)
+                    print("rebobinamos:", reg)
 
                     # volvemos al estado de antes porque podemos evitar dos
                     # operaciones pero no se como prever esto
-                    pos = len(obj) - last_reg
+                    pos = len(obj) - pow_to_allocate[-1]
+                    print(pos)
                     if pos < len(obj):
                         while (obj[pos] == '0'):
                             if pos == len(obj) - 1:
                                 break
                             pos += 1
+                    print(pos)
 
                     if obj[pos] == 'T':
                         inverted = True
@@ -379,19 +382,21 @@ def ternary_solver(reg, objetivos, limit):
                         inverted = False
 
                     if inverted:
+                        print("inverted")
                         op1 = f"[\"-\",{last_reg},{reg_n - 1},{reg_n - 1}]"
                         op2 = f"[\"+\",{last_reg},{reg_n - 1},{reg_n - 1}]"
                         seq = seq + ',' + op1 + ',' + op2
                         one_op(reg, op1)
                         one_op(reg, op2)
                     else:
+                        print("not inverted")
                         op1 = f"[\"+\",{last_reg},{reg_n - 1},{reg_n - 1}]"
                         seq = seq + ',' + op1 + ',' + op1
                         one_op(reg, op1)
                         one_op(reg, op1)
 
                 else:
-                    # print(reg)
+                    # print("dejate de optimizar")
                     if reg[-1] > reg[last_reg]:
                         op1 = f"[\"-\",{reg_n - 1},{last_reg},{reg_n - 1}]"
                         op2 = f"[\"-\",{last_reg},{reg_n - 1},{reg_n - 1}]"
@@ -409,6 +414,7 @@ def ternary_solver(reg, objetivos, limit):
                         seq = seq + ',' + op1 + ',' + op2 + ',' + op2
         if reg[-1] != objetivos[obj_n]:
             print("ojo")
+            # print(reg)
         # print(f"llegamos. reg[-1] = {reg[-1]}\n")
 
     final_registers = calculate_state(init_reg, seq + "]")
